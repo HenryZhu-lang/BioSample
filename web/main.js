@@ -63,3 +63,38 @@ function overview(){
  <div class="charts"><div class="card"><section><h2>样本登记趋势</h2><span></span><select id="period">${[7,30].map(x=>`<option value="${x}" ${days===x?'selected':''}>近 ${x} 天</option>`).join('')}</select></section>${chart}</div>
  <div class="card"><h2>样本类型分布</h2><div class="mix"><div class="ring" style="background:${n?'conic-gradient('+segments+')':'#edf2fa'}"><div><em>${n}</em>样本总数</div></div><div>${db.kinds.map((k,i)=>`<section><u style="background:${colors[i]}"></u>${k}<span></span>${totals[i]}</section>`).join('')}</div></div></div></div>`
 }
+function toolbar(){
+ const select=(key,items)=>`<select data-key="${key}">${items.map((x,i)=>`<option value="${i?x:''}" ${filters[key]===x?'selected':''}>${x}</option>`).join('')}</select>`
+ return `<section class="filters"><input data-key="q" placeholder="搜索编号、名称或关键词" value="${esc(filters.q||'')}">${view===1?select('kind',['全部类型',...db.kinds])+select('state',['全部状态','在库','已领用']):''}<button data-a="clear">清除筛选</button></section>`
+}
+function rows(){
+ return (view<2?db.samples:db.events).filter(s=>{
+  if(view===2&&!['登记','领用','归还'].includes(s.action)||view===3&&s.action!=='实验记录')return false
+  return (!filters.kind||s.kind===filters.kind)&&(!filters.state||s.state===filters.state)&&
+    [code(s.sample||s.id),...Object.values(s)].join(' ').toLowerCase().includes((filters.q||'').toLowerCase())
+ })
+}
+const heads=['样本编号','样本名称','类型','所属项目','存储位置','状态','登记时间']
+const values=s=>[code(s.id),s.name,s.kind,s.project,s.location,s.state,s.created]
+function list(){
+ const data=rows(),last=Math.max(1,Math.ceil(data.length/12))
+ const part=view?data.slice((page-1)*12,page*12):data.slice(0,5)
+ $('#list').innerHTML=`${view?'':'<section><h2>最近登记的样本</h2><span></span><button data-a="go" data-id="1">查看全部 ›</button></section>'}
+ <div class="scroll"><table><thead><tr>${(view<2?[...heads,'操作']:['时间','操作人','动作','样本编号','说明']).map(h=>'<th>'+h+'</th>').join('')}</tr></thead><tbody>
+ ${part.map(s=>`<tr>${view<2?values(s).map((v,i)=>`<td>${i===2?`<u style="background:${colors[db.kinds.indexOf(v)]}"></u>`:''}${i===5?`<small class="${v==='在库'?'green':'violet'}">${esc(v)}</small>`:esc(i===6?v.slice(0,16):v)}</td>`).join('')+`<td><button data-a="detail" data-id="${s.id}">查看</button></td>`:
+ [s.created,s.actor,s.action,s.sample?code(s.sample):'—',s.note].map(v=>'<td>'+esc(v)+'</td>').join('')}</tr>`).join('')}</tbody></table></div>
+ ${part.length?'':'<p>没有匹配的记录</p>'}
+ ${view?`<section>共 ${data.length} 条<span></span><button data-a="prev" ${page<=1?'disabled':''}>上一页</button> ${page} / ${last} <button data-a="next" ${page>=last?'disabled':''}>下一页</button></section>`:''}`
+}
+document.oninput=e=>{
+ const k=e.target.dataset.key
+ if(k){filters[k]=e.target.value;page=1;list()}
+}
+document.onchange=e=>{if(e.target.id==='period'){days=+e.target.value;render()}}
+function csv(){
+ const quote=v=>'"'+String(v).replace(/^[=+@\-\t\r]/,"'$&").replaceAll('"','""')+'"'
+ const text=[heads,...rows().map(values)].map(r=>r.map(quote).join(',')).join('\r\n')
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob(['\ufeff'+text],{type:'text/csv;charset=utf-8'}))
+ a.download='样本清单-'+db.today+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+}
