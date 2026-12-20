@@ -59,3 +59,20 @@ class Workflow(unittest.TestCase):
         self.assertEqual(self.call('data')['events'][0]['note'],'已核对')
         self.call('remove',first())
         self.assertNotEqual(s['id'],first()['id'])
+
+    def test_audit(self):
+        with self.assertLogs('biosample.audit',level='INFO') as logs:
+            self.call('login',self.admin)
+            self.call('add',self.fields)
+            self.call('out',{},400)
+        self.assertEqual([json.loads(r.getMessage())['status'] for r in logs.records],[200,200,400])
+        for secret in (self.admin['password'],self.fields['name'],self.cookie):
+            self.assertNotIn(secret,str(logs.output))
+
+    def test_case_and_bounds(self):
+        self.call('login',dict(self.admin,username='ADMIN'),400)
+        self.call('login',self.admin)
+        self.call('add',dict(self.fields,name='测'*81),400)
+        self.call('add',dict(self.fields,kind='未定义'),400)
+        self.call('note',dict(id=True,note='无效编号'),400)
+        self.call('add',dict(self.fields,name='x'*8200),400)
