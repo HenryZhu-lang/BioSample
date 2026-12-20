@@ -11,3 +11,11 @@ node_modules/
 .DS_Store
 data/
 evidence/
+BioSample.html
+*.cnf
+*.p12
+*.crt
+*.dump
+*.gz
+backups/
+logs/
