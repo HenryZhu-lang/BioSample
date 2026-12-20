@@ -1,0 +1,22 @@
+[Unit]
+Description=BioSample WSGI
+After=mysql.service network.target
+Requires=mysql.service
+[Service]
+User=biosample
+Group=biosample
+WorkingDirectory=/opt/biosample
+EnvironmentFile=/etc/biosample/app.env
+Environment=PRODUCTION=1 BIO_LOG=/var/log/biosample
+LogsDirectory=biosample
+RuntimeDirectory=biosample
+Environment=HOME=/run/biosample
+ExecStart=/opt/biosample/.venv/bin/gunicorn --workers 2 --bind 127.0.0.1:8765 --access-logfile /var/log/biosample/access.log --error-logfile /var/log/biosample/error.log app:application
+Restart=on-failure
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+UMask=0027
+[Install]
+WantedBy=multi-user.target
