@@ -1,0 +1,9 @@
+# 专用阿里云 ECS 操作手册（待实机执行）
+
+1. 选同地域 VPC 10.20.0.0/16、交换机 10.20.1.0/24，新建 Ubuntu 24.04 ECS，绑定 EIP。安全组入站只放行管理端固定公网 IP/32 的 TCP 22 及公网 TCP 80、443，检查其他安全组及 IPv6 不额外开放。仅用模拟数据。先确认额度，内地节点上线前完成备案，或用课程允许的香港节点。参考 [阿里云备案说明](https://help.aliyun.com/zh/icp-filing/basic-icp-service/user-guide/icp-filing-server-access-information-check)。
+2. 先建立可 sudo 的非 root 密钥账号并在第二个终端成功登录，保持原连接和控制台救援通道。备份 SSH 配置，把 ops/00-biosample.conf 放在 /etc/ssh/sshd_config.d/，执行 sudo sshd -t 和 sudo sshd -T 检查生效值，确认后 sudo systemctl reload ssh，另开连接复验。失败时从原连接撤回新增文件再重载。
+3. DNS 添加子域名 A 记录指向 EIP，TTL 600 秒方便切换。申请匹配主机名的免费证书并完成域名验证，下载 Nginx 格式完整链和私钥，用 root 写入 /etc/biosample/fullchain.pem 和 private.key，目录 700，密钥 600。到期前 14 天提醒续签，换证后 nginx -t 再 reload。
+4. 本地 git archive --format=tar master > /tmp/bio-release.tar，经 scp 传到主机。在新机以 root 创建 /opt/biosample，解包至该目录，使用 root 所有、目录 755、普通文件 644，脚本 755。仅在无旧数据库的专用新机运行 bash /opt/biosample/ops/install.sh 实际域名。初始化口令仅在 /etc/biosample/initial-admin，转存到密码管理器后移除该文件。应用凭据在 root 专读的 app.env。部署中断时检查 journalctl -u biosample 和安装阶段，勿覆盖已有数据库。
+5. 异机建立专用备份账号和 700 目录，配置 ECS root 的 SSH 别名 bio-vault、专属私钥、核对主机指纹。目标限制为仅 SFTP 和指定目录，启用磁盘加密并独立保留 30 天。将 BACKUP_TARGET=bio-vault:/incoming/ 写入 /etc/biosample/remote。运行 systemctl start biosample-backup.service，核验异机文件与校验值后 systemctl enable --now biosample-backup.timer。每天北京时间 02:15 触发，失败查看 journalctl -u biosample-backup 并告警补跑。成功后本地保留约 7 天。云盘每天 03:00 自动快照，保留 7 天，升级前另建手工快照。
+6. 暂停写入，从异机取回可信归档和校验文件，执行 sudo /opt/biosample/ops/restore.sh 归档路径。脚本只创建 drill_时间 新库，对照当前源库；历史备份应对照备份时基线。会话不备份，正式切换前需运行 database.init 重建空 sessions 表，复核权限与功能后再切换。演练库在验收后由管理员清理。
+7. 执行 ss -lntp、nginx -t、systemctl status biosample mysql nginx、systemctl list-timers、logrotate -d /etc/logrotate.d/biosample。外部执行 bash ops/check.sh 域名 EIP 保存结果。保留控制台、安全组、证书、DNS、浏览器地址栏、日志与恢复结果，遮盖账号、口令、私钥与 Cookie。验收结束归档证据并释放 ECS、EIP、快照及备份等计费资源，移除无用解析。
