@@ -2,6 +2,7 @@ import os,json,logging,sys
 from pathlib import Path
 from http.cookies import SimpleCookie
 from service import dispatch
+from audit import record
 from setup_db import setup
 
 ROOT=Path(__file__).resolve().parent/'web'
@@ -38,8 +39,10 @@ def application(env,start):
         status='401 Unauthorized' if isinstance(exc,PermissionError) else '400 Bad Request'
         body=json.dumps({'error':str(exc)}).encode()
     except Exception:
-        logging.exception('request failed: %s',path)
+        logging.exception('request failed')
         status,body='500 Internal Server Error',b'{"error":"Server error"}'
+    if path.startswith('/api/'):
+        record(path[5:],status)
     start(status,headers+[('Content-Type',mime+'; charset=utf-8')])
     return [body]
 

@@ -1,0 +1,27 @@
+/var/log/biosample/*.log {
+    daily
+    rotate 14
+    compress
+    delaycompress
+    missingok
+    notifempty
+    su biosample biosample
+    create 0640 biosample biosample
+    sharedscripts
+    postrotate
+        systemctl kill --kill-who=main --signal=USR1 biosample.service || true
+    endscript
+}
+/var/log/bioedge/*.log {
+    daily
+    rotate 14
+    compress
+    delaycompress
+    missingok
+    notifempty
+    create 0640 www-data adm
+    sharedscripts
+    postrotate
+        systemctl reload nginx
+    endscript
+}
