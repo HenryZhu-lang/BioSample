@@ -43,3 +43,23 @@ function render(){
  ${view===0?overview():toolbar()}<div class="card" id="list"></div></article></main>`
  list()
 }
+const colors=['#377bf5','#9772ed','#25bf9a','#ffb84f','#f680a9']
+function overview(){
+ const all=db.samples, n=all.length, stock=all.filter(s=>s.state==='在库').length
+ const dates=Array.from({length:days},(_,i)=>new Date(Date.parse(db.today)-(days-1-i)*86400000).toISOString().slice(0,10))
+ const nums=dates.map(d=>all.filter(s=>s.created.startsWith(d)).length)
+ const max=Math.max(4,Math.ceil(Math.max(...nums)/4)*4)
+ const pts=nums.map((v,i)=>[32+510*i/(days-1),171-151*v/max])
+ const line='M'+pts.join(' L')
+ const chart=`<svg viewBox="0 0 568 205" width="100%" role="img" aria-label="每日登记数量">
+ <defs><linearGradient id="fade" x2="0" y2="1"><stop stop-color="#4591ff" stop-opacity=".38"/><stop offset="1" stop-color="#4591ff" stop-opacity=".035"/></linearGradient></defs>
+ ${[0,1,2,3,4].map(i=>`<path d="M32 ${171-i*37.75}h510" stroke="#dde5f1" stroke-dasharray="4 3"/><text x="4" y="${175-i*37.75}">${max*i/4}</text>`).join('')}
+ <path d="${line} L542 171 H32 Z" fill="url(#fade)"/><path d="${line}" stroke="#2775fa" fill="none" stroke-width="3" stroke-linejoin="round"/>
+ ${pts.map(([x,y],i)=>`<circle cx="${x}" cy="${y}" r="4" fill="white" stroke="#2775fa" stroke-width="2"><title>${dates[i]} · ${nums[i]} 份</title></circle>${i%(days===7?1:5)===0||i===days-1?`<text x="${x}" y="198" text-anchor="middle">${dates[i].slice(5)}</text>`:''}`).join('')}</svg>`
+ let pos=0
+ const totals=db.kinds.map(k=>all.filter(s=>s.kind===k).length)
+ const segments=totals.map((v,i)=>`${colors[i]} ${pos}% ${pos+=100*v/(n||1)}%`).join(',')
+ return `<div class="stats">${['样本总数','样本类型','在库样本','已领用'].map((l,i)=>`<div class="card stat"><i style="color:${colors[i]}">${icon([1,5,6,2][i])}</i><div>${l}<em>${[n,totals.filter(Boolean).length,stock,n-stock][i]}</em></div></div>`).join('')}</div>
+ <div class="charts"><div class="card"><section><h2>样本登记趋势</h2><span></span><select id="period">${[7,30].map(x=>`<option value="${x}" ${days===x?'selected':''}>近 ${x} 天</option>`).join('')}</select></section>${chart}</div>
+ <div class="card"><h2>样本类型分布</h2><div class="mix"><div class="ring" style="background:${n?'conic-gradient('+segments+')':'#edf2fa'}"><div><em>${n}</em>样本总数</div></div><div>${db.kinds.map((k,i)=>`<section><u style="background:${colors[i]}"></u>${k}<span></span>${totals[i]}</section>`).join('')}</div></div></div></div>`
+}
