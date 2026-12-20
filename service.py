@@ -35,6 +35,7 @@ def identity(db,token):
 
 def login(db,d,register):
     u=string(d,'username',32)
+    check(re.fullmatch(r'[a-z0-9_]{3,32}',u),'用户名格式错误')
     pw=string(d,'password',128)
     if register:
         create(db,u,pw,'viewer')
