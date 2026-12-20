@@ -1,0 +1,13 @@
+.env*
+*.log*
+*.db*
+*.sqlite*
+*.sql*
+*.pem
+*.key
+__pycache__/
+.venv/
+node_modules/
+.DS_Store
+data/
+evidence/
