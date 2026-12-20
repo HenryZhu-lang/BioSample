@@ -1,0 +1,7 @@
+[Unit]
+Description=BioSample remote MySQL archive
+After=network-online.target mysql.service
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/biosample/remote
+ExecStart=/opt/biosample/ops/backup.sh
