@@ -46,3 +46,33 @@ def login(db,d,register):
     db.run('INSERT INTO sessions VALUES(?,?,?)',(t,u,int(time.time())+28800))
     event(db,u,'登录')
     return t
+
+def write(db,user,action,d):
+    if action in ('add','edit'):
+        fields=[string(d,k) for k in ('name','kind','location','project')]
+        check(fields[1] in KINDS,'类别无效')
+    if action=='add':
+        sid=db.run('INSERT INTO samples(name,kind,location,project,state,created) VALUES(?,?,?,?,?,?)',
+                   (*fields,'在库',now())).lastrowid
+        event(db,user,'登记',sid,fields[0])
+        return
+    sid=d.get('id')
+    check(type(sid)==int and type(d.get('rev'))==int,'缺少版本号')
+    rows=db.rows('SELECT * FROM samples WHERE id=?',(sid,))
+    check(rows and rows[0]['state']!='已删除','样本不存在')
+    s=rows[0]
+    where=' WHERE id=? AND rev=?'
+    args=(sid,d['rev'])
+    if action=='edit':
+        c=db.run('UPDATE samples SET name=?,kind=?,location=?,project=?,rev=rev+1'+where,(*fields,*args))
+        label,note='编辑',fields[0]
+    else:
+        transitions={'out':('在库','已领用','领用'),'back':('已领用','在库','归还'),
+                     'remove':('在库','已删除','删除')}
+        check(action in transitions,'操作不存在')
+        before,after,label=transitions[action]
+        check(s['state']==before,'当前状态不支持此操作')
+        note=s['name']
+        c=db.run('UPDATE samples SET state=?,rev=rev+1'+where,(after,*args))
+    check(c.rowcount==1,'记录已有变化，请刷新')
+    event(db,user,label,sid,note)
