@@ -76,3 +76,26 @@ def write(db,user,action,d):
         c=db.run('UPDATE samples SET state=?,rev=rev+1'+where,(after,*args))
     check(c.rowcount==1,'记录已有变化，请刷新')
     event(db,user,label,sid,note)
+
+def dispatch(action,d,token):
+    with transaction() as db:
+        if action in ('login','register'):
+            return {},login(db,d,action=='register')
+        who=identity(db,token)
+        user=who['username']
+        if action=='logout':
+            db.run('DELETE FROM sessions WHERE token=?',(token,))
+            event(db,user,'退出')
+            return {},''
+        if action=='data':
+            return dict(**who,kinds=KINDS,today=now()[:10],
+                samples=db.rows('SELECT * FROM samples WHERE state<>? ORDER BY id DESC',('已删除',)),
+                events=db.rows('SELECT * FROM events ORDER BY id DESC')),None
+        check(who['role']=='admin','仅管理员可写入')
+        if action=='note':
+            sid=d.get('id')
+            check(type(sid)==int and db.rows('SELECT id FROM samples WHERE id=? AND state<>?',(sid,'已删除')),'无效样本')
+            event(db,user,'实验记录',sid,string(d,'note',500))
+        else:
+            write(db,user,action,d)
+        return {},None
