@@ -98,3 +98,52 @@ function csv(){
  a.href=URL.createObjectURL(new Blob(['\ufeff'+text],{type:'text/csv;charset=utf-8'}))
  a.download='样本清单-'+db.today+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
 }
+let selected
+function show(title,body){
+ modal.innerHTML=`<section><h2>${title}</h2><span></span><button data-a="close" aria-label="关闭">✕</button></section>`+body
+ if(!modal.open)modal.showModal()
+ modal.scrollTop=0
+}
+function detail(s){
+ selected=s
+ show(code(s.id),`<dl>${values(s).map((v,i)=>`<dt>${heads[i]}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+ ${admin()?`<section><button class="blue" data-a="${s.state==='在库'?'out':'back'}">${s.state==='在库'?'领用':'归还'}</button><button data-a="edit">编辑</button><button data-a="note">添加实验记录</button><span></span>${s.state==='在库'?'<button class="red" data-a="remove">删除</button>':''}</section>`:''}
+ <h3>样本历史</h3>${db.events.filter(x=>x.sample===s.id).map(x=>`<p>${x.created} · ${esc(x.actor)} · ${esc(x.action)}<br>${esc(x.note)}</p>`).join('')}`)
+}
+function form(action){
+ const s=action==='add'?{}:selected
+ show({add:'登记样本',edit:'编辑样本',note:'添加实验记录'}[action],`<form id="edit">
+ ${action==='note'?'<textarea name="note" required maxlength="500" rows="6" placeholder="记录本次实验结果，仅限模拟数据"></textarea>':
+ ['name','kind','project','location'].map((k,i)=>`<label>${heads[i+1]}${i===1?`<select name="kind">${db.kinds.map(t=>`<option ${t===s.kind?'selected':''}>${t}</option>`).join('')}</select>`:`<input required name="${k}" maxlength="80" value="${esc(s[k]||'')}">`}</label>`).join('')}
+ <p>仅允许录入模拟数据</p><button class="blue">保存</button></form>`)
+ $('#edit').onsubmit=async e=>{
+  e.preventDefault()
+  const submit=e.target.querySelector('button');submit.disabled=true
+  try{await mutate(action,{id:s.id,rev:s.rev,...Object.fromEntries(new FormData(e.target))})}
+  catch(err){alert(err.message)}finally{submit.disabled=false}
+ }
+}
+async function mutate(action,data){
+ await api(action,data);modal.close();page=1;await load();toast('操作成功')
+}
+document.onclick=async e=>{
+ const b=e.target.closest('[data-a]')
+ if(!b)return
+ const a=b.dataset.a,id=+b.dataset.id
+ try{
+  if(a==='switch')login(!!id)
+  if(a==='logout'){
+   if(window.preview)return location.reload()
+   await api('logout');db=null;filters={};view=0;page=1;login()
+  }
+  if(a==='go')go(id)
+  if(a==='clear')go(view)
+  if(a==='prev'||a==='next'){page+=a==='prev'?-1:1;list()}
+  if(a==='csv')csv()
+  if(a==='detail')detail(db.samples.find(s=>s.id===id))
+  if(a==='close')modal.close()
+  if(['add','edit','note'].includes(a))form(a)
+  if(['out','back','remove'].includes(a)&&confirm('确认'+({out:'领用',back:'归还',remove:'删除'})[a]+code(selected.id)+'？'))await mutate(a,selected)
+ }catch(err){alert(err.message)}
+}
+load().catch(err=>{if(!$('#login'))toast(err.message)})
